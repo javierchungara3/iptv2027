@@ -3,15 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>IPTV 2027 - Modo H+ Estabilizado</title>
-<script id="hls-lib"></script>
+<title>IPTV 2027 - Video Fluido H+</title>
 <style>
   body { font-family: sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 10px; }
-  video { width: 100%; max-height: 40vh; background: #000; border-radius: 8px; }
+  video { width: 100%; max-height: 42vh; background: #000; border-radius: 8px; }
   #estado { font-size: 13px; color: #38bdf8; margin: 6px 0; font-weight: bold; }
-  .barra { display: flex; gap: 6px; margin-bottom: 8px; }
-  input { flex: 1; padding: 11px; border-radius: 6px; border: none; font-size: 15px; }
-  button { padding: 10px 12px; border: none; border-radius: 6px; background: #1e293b; color: #38bdf8; font-weight: bold; cursor: pointer; }
+  .barra { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  input { flex: 1; min-width: 140px; padding: 10px; border-radius: 6px; border: none; font-size: 15px; }
+  button, select { padding: 10px; border: none; border-radius: 6px; background: #1e293b; color: #38bdf8; font-weight: bold; cursor: pointer; }
   button.activo { background: #0284c7; color: #fff; }
   .item { padding: 10px; border-bottom: 1px solid #1e293b; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
   .item:hover { background: #1e293b; }
@@ -19,11 +18,17 @@
 </style>
 </head>
 <body>
-  <video id="video" controls playsinline></video>
-  <div id="estado">Cargando índice ligero...</div>
+  <video id="video" controls playsinline preload="none"></video>
+  <div id="estado">Cargando canales con video...</div>
   <div class="barra">
     <input type="text" id="buscar" placeholder="Buscar canal..." disabled>
+    <select id="metaBuffer">
+      <option value="12">Reserva 12s</option>
+      <option value="20" selected>Reserva 20s</option>
+      <option value="35">Reserva 35s</option>
+    </select>
     <button id="btnLigero" class="activo" onclick="toggleLigero()">Solo <=480p</button>
+    <button onclick="pantallaCompleta()">⛶</button>
   </div>
   <div id="lista"></div>
 
@@ -42,13 +47,14 @@ const estado = document.getElementById('estado');
 const lista = document.getElementById('lista');
 const buscar = document.getElementById('buscar');
 const btnLigero = document.getElementById('btnLigero');
+const metaBuffer = document.getElementById('metaBuffer');
 
 function iniciarApp() {
   fetch('canales.json')
     .then(r => r.json())
     .then(data => {
       canales = data;
-      estado.textContent = `Listo: ${canales.length} canales (Modo H+ activado)`;
+      estado.textContent = `Listo: ${canales.length} canales (100% señal al canal activo)`;
       buscar.disabled = false;
       filtrar();
     });
@@ -60,6 +66,11 @@ function toggleLigero() {
   filtrar();
 }
 
+function pantallaCompleta() {
+  if (video.requestFullscreen) video.requestFullscreen();
+  else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+}
+
 function filtrar() {
   const q = buscar.value.toLowerCase();
   const res = canales.filter(c => {
@@ -69,7 +80,7 @@ function filtrar() {
     if (soloLigeros && (n.includes('1080p') || n.includes('720p') || n.includes('576p') || n.includes('540p') || n.includes('4k'))) return false;
     return true;
   });
-  lista.innerHTML = res.slice(0, 50).map(c => 
+  lista.innerHTML = res.slice(0, 45).map(c => 
     `<div class="item" onclick="reproducir('${c.u}', '${c.n.replace(/'/g, "")}')">
       <span>${c.n}</span><span class="tag">${c.g}</span>
     </div>`
@@ -77,6 +88,19 @@ function filtrar() {
 }
 
 buscar.addEventListener('input', filtrar);
+
+function detenerTodo() {
+  if (monitorBuffer) clearInterval(monitorBuffer);
+  if (hls) {
+    hls.stopLoad();
+    hls.detachMedia();
+    hls.destroy();
+    hls = null;
+  }
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+}
 
 function obtenerReserva() {
   if (video.buffered.length > 0) {
@@ -86,27 +110,26 @@ function obtenerReserva() {
 }
 
 function reproducir(url, nombre) {
-  if (monitorBuffer) clearInterval(monitorBuffer);
-  if (hls) hls.destroy();
-  video.pause();
+  detenerTodo();
+  const objetivo = parseInt(metaBuffer.value, 10);
   let enReproduccion = false;
 
-  estado.textContent = `⏳ Llenando tanque H+ (0.0s / 18.0s): ${nombre}`;
+  estado.textContent = `📡 100% señal aquí -> Llenando ${objetivo}s: ${nombre}`;
 
   if (Hls.isSupported()) {
     hls = new Hls({
       startLevel: 0,
       autoLevelCapping: 0,
-      maxBufferLength: 120,          // Intenta guardar hasta 2 minutos adelantados
-      maxMaxBufferLength: 180,       // Tope de 3 minutos en picos de 1800
-      maxBufferSize: 60 * 1000 * 1000,
-      liveSyncDurationCount: 8,
-      liveMaxLatencyDurationCount: 25,
-      fragLoadingTimeOut: 60000,     // Espera hasta 60s si H+ cae a 95
-      fragLoadingMaxRetry: 30,       // Reintenta 30 veces sin rendirse
+      maxBufferLength: 150,
+      maxMaxBufferLength: 240,
+      maxBufferSize: 80 * 1000 * 1000,
+      liveSyncDurationCount: 10,
+      liveMaxLatencyDurationCount: 30,
+      fragLoadingTimeOut: 60000,
+      fragLoadingMaxRetry: 40,
       manifestLoadingTimeOut: 30000,
-      abrBandWidthFactor: 0.2,
-      abrBandWidthUpFactor: 0.01     // Prohíbe subir a HD en los picos de 1800
+      abrBandWidthFactor: 0.15,
+      abrBandWidthUpFactor: 0.01
     });
     hls.loadSource(url);
     hls.attachMedia(video);
@@ -118,18 +141,18 @@ function reproducir(url, nombre) {
     monitorBuffer = setInterval(() => {
       const segs = obtenerReserva();
       if (!enReproduccion) {
-        estado.textContent = `⏳ Llenando tanque H+: ${segs.toFixed(1)}s / 18.0s (${nombre})`;
-        if (segs >= 18) {
+        estado.textContent = `⏳ Llenando video: ${segs.toFixed(1)}s / ${objetivo}s (${nombre})`;
+        if (segs >= objetivo) {
           enReproduccion = true;
           video.play().catch(() => {});
         }
       } else {
-        if (segs < 1.2 && !video.paused) {
+        if (segs < 1.0 && !video.paused) {
           video.pause();
           enReproduccion = false;
-          estado.textContent = `⚠ Señal cayó a mínimo, recargando tanque: ${nombre}`;
+          estado.textContent = `⚠ Señal en 80-90, recargando ${objetivo}s: ${nombre}`;
         } else {
-          estado.textContent = `▶ Fluido | Tanque: ${segs.toFixed(1)}s | ${nombre}`;
+          estado.textContent = `▶ Video en vivo | Reserva: ${segs.toFixed(1)}s | ${nombre}`;
         }
       }
     }, 700);
