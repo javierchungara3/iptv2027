@@ -1,29 +1,34 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<link rel="manifest" href="manifest.json">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>IPTV 2027 - Señal Retrasada Fluida</title>
+<link rel="manifest" href="manifest.json">
+<title>IPTV 2027 - Con Guía EPG</title>
 <style>
   body { font-family: sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 10px; }
-  video { width: 100%; max-height: 42vh; background: #000; border-radius: 8px; }
+  video { width: 100%; max-height: 40vh; background: #000; border-radius: 8px; }
   #estado { font-size: 13px; color: #38bdf8; margin: 6px 0; font-weight: bold; }
+  #guiaActual { font-size: 12px; color: #fbbf24; margin-bottom: 6px; min-height: 16px; }
   .barra { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
   input { flex: 1; min-width: 120px; padding: 10px; border-radius: 6px; border: none; font-size: 15px; }
   button, select { padding: 10px; border: none; border-radius: 6px; background: #1e293b; color: #38bdf8; font-weight: bold; cursor: pointer; }
   button.activo { background: #0284c7; color: #fff; }
-  .item { padding: 10px; border-bottom: 1px solid #1e293b; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+  .item { padding: 10px; border-bottom: 1px solid #1e293b; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .item:hover { background: #1e293b; }
-  .tag { font-size: 11px; background: #334155; padding: 2px 6px; border-radius: 4px; }
+  .info { display: flex; flex-direction: column; overflow: hidden; }
+  .epg { font-size: 11px; color: #94a3b8; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .epg b { color: #fbbf24; font-weight: normal; }
+  .tag { font-size: 11px; background: #334155; padding: 2px 6px; border-radius: 4px; flex-shrink: 0; }
 </style>
 </head>
 <body>
   <video id="video" controls playsinline preload="none"></video>
-  <div id="estado">Cargando canales...</div>
+  <div id="estado">Cargando canales y guía EPG...</div>
+  <div id="guiaActual"></div>
   <div class="barra">
     <input type="text" id="buscar" placeholder="Buscar canal..." disabled>
-    <select id="metaBuffer" title="Retraso en vivo para acumular señal">
+    <select id="metaBuffer">
       <option value="0">Retrasar 0.0s</option>
       <option value="0.2">Retrasar 0.2s</option>
       <option value="0.5">Retrasar 0.5s</option>
@@ -50,26 +55,39 @@ s.src = 'https://' + 'cdn.jsdelivr.net/npm/hls.js@latest';
 s.onload = iniciarApp;
 document.head.appendChild(s);
 
-let canales = [];
-let hls = null;
-let soloLigeros = true;
-let monitorBuffer = null;
+let canales = [], epg = {}, hls = null, soloLigeros = true, monitorBuffer = null;
 const video = document.getElementById('video');
 const estado = document.getElementById('estado');
+const guiaActual = document.getElementById('guiaActual');
 const lista = document.getElementById('lista');
 const buscar = document.getElementById('buscar');
 const btnLigero = document.getElementById('btnLigero');
 const metaBuffer = document.getElementById('metaBuffer');
 
 function iniciarApp() {
-  fetch('canales.json')
-    .then(r => r.json())
-    .then(data => {
-      canales = data;
-      estado.textContent = `Listo: ${canales.length} canales (Modo señal retrasada)`;
-      buscar.disabled = false;
-      filtrar();
-    });
+  Promise.all([
+    fetch('canales.json').then(r => r.json()),
+    fetch('epg.json').then(r => r.json()).catch(() => ({}))
+  ]).then(([dataCanales, dataEpg]) => {
+    canales = dataCanales;
+    epg = dataEpg;
+    estado.textContent = `Listo: ${canales.length} canales + Guía EPG en vivo`;
+    buscar.disabled = false;
+    filtrar();
+  });
+}
+
+function programaEnVivo(id) {
+  if (!id || !epg[id]) return "";
+  const ahora = Math.floor(Date.now() / 1000);
+  const listaProg = epg[id];
+  for (let i = 0; i < listaProg.length; i++) {
+    if (ahora >= listaProg[i][0] && ahora <= listaProg[i][1]) {
+      const sig = listaProg[i + 1] ? ` | Sig: ${listaProg[i + 1][2]}` : "";
+      return `Ahora: <b>${listaProg[i][2]}</b>${sig}`;
+    }
+  }
+  return "";
 }
 
 function toggleLigero() {
@@ -92,26 +110,21 @@ function filtrar() {
     if (soloLigeros && (n.includes('1080p') || n.includes('720p') || n.includes('576p') || n.includes('540p') || n.includes('4k'))) return false;
     return true;
   });
-  lista.innerHTML = res.slice(0, 45).map(c => 
-    `<div class="item" onclick="reproducir('${c.u}', '${c.n.replace(/'/g, "")}')">
-      <span>${c.n}</span><span class="tag">${c.g}</span>
-    </div>`
-  ).join('');
+  lista.innerHTML = res.slice(0, 45).map(c => {
+    const prog = programaEnVivo(c.id);
+    return `<div class="item" onclick="reproducir('${c.u}', '${c.n.replace(/'/g, "")}', '${(c.id || "").replace(/'/g, "")}')">
+      <div class="info"><span>${c.n}</span>${prog ? `<span class="epg">${prog}</span>` : ""}</div>
+      <span class="tag">${c.g}</span>
+    </div>`;
+  }).join('');
 }
 
 buscar.addEventListener('input', filtrar);
 
 function detenerTodo() {
   if (monitorBuffer) clearInterval(monitorBuffer);
-  if (hls) {
-    hls.stopLoad();
-    hls.detachMedia();
-    hls.destroy();
-    hls = null;
-  }
-  video.pause();
-  video.removeAttribute('src');
-  video.load();
+  if (hls) { hls.stopLoad(); hls.detachMedia(); hls.destroy(); hls = null; }
+  video.pause(); video.removeAttribute('src'); video.load();
 }
 
 function obtenerReservaReal() {
@@ -128,37 +141,27 @@ function obtenerReservaReal() {
   return 0;
 }
 
-function reproducir(url, nombre) {
+function reproducir(url, nombre, id) {
   detenerTodo();
   const objetivo = parseFloat(metaBuffer.value);
-  let enReproduccion = false;
+  let enReproduccion = false, ultimoSeg = 0, estancado = 0;
 
+  const prog = programaEnVivo(id);
+  guiaActual.innerHTML = prog ? `📺 ${prog}` : "";
   estado.textContent = `⏳ Retrasando señal para llenar ${objetivo}s: ${nombre}`;
 
   if (Hls.isSupported()) {
     hls = new Hls({
-      startLevel: 0,
-      autoLevelCapping: 0,
-      maxBufferLength: 240,
-      maxMaxBufferLength: 360,
-      maxBufferSize: 100 * 1000 * 1000,
-      liveSyncDuration: Math.min(objetivo, 25),
-      liveMaxLatencyDuration: objetivo + 60,
-      backBufferLength: 30,
-      fragLoadingTimeOut: 60000,
-      fragLoadingMaxRetry: 50,
-      manifestLoadingTimeOut: 30000,
-      abrBandWidthFactor: 0.15,
-      abrBandWidthUpFactor: 0.01
+      startLevel: 0, autoLevelCapping: 0,
+      maxBufferLength: 240, maxMaxBufferLength: 360, maxBufferSize: 100 * 1000 * 1000,
+      liveSyncDuration: Math.min(objetivo, 25), liveMaxLatencyDuration: objetivo + 60,
+      backBufferLength: 30, fragLoadingTimeOut: 60000, fragLoadingMaxRetry: 50,
+      manifestLoadingTimeOut: 30000, abrBandWidthFactor: 0.15, abrBandWidthUpFactor: 0.01
     });
     hls.loadSource(url);
     hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, (e, data) => { if (data.levels.length > 1) hls.autoLevelCapping = 0; });
 
-    hls.on(Hls.Events.MANIFEST_PARSED, (e, data) => {
-      if (data.levels.length > 1) hls.autoLevelCapping = 0;
-    });
-
-    let ultimoSeg = 0, estancado = 0;
     monitorBuffer = setInterval(() => {
       const segs = obtenerReservaReal();
       if (!enReproduccion) {
@@ -166,30 +169,21 @@ function reproducir(url, nombre) {
         else estancado = 0;
         ultimoSeg = segs;
         estado.textContent = `⏳ Llenando reserva: ${segs.toFixed(1)}s / ${objetivo}s (${nombre})`;
-        if (segs >= objetivo || estancado >= 6) {
-          enReproduccion = true;
-          video.play().catch(() => {});
-        }
+        if (segs >= objetivo || estancado >= 6) { enReproduccion = true; video.play().catch(() => {}); }
       } else {
         if (segs < 0.8 && !video.paused) {
-          video.pause();
-          enReproduccion = false;
+          video.pause(); enReproduccion = false;
           estado.textContent = `⚠ Señal en mínimo, volviendo a llenar ${objetivo}s: ${nombre}`;
         } else {
-          estado.textContent = `▶ Fluido (Retrasado) | Reserva: ${segs.toFixed(1)}s | ${nombre}`;
+          estado.textContent = `▶ Fluido | Reserva: ${segs.toFixed(1)}s | ${nombre}`;
         }
       }
     }, 700);
 
     hls.on(Hls.Events.ERROR, (e, data) => {
-      if (data.fatal && data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-        hls.startLoad();
-      }
+      if (data.fatal && data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
     });
-  } else {
-    video.src = url;
-    video.play();
-  }
+  } else { video.src = url; video.play(); }
 }
 </script>
 </body>
