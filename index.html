@@ -45,6 +45,7 @@
       <option value="90">Retrasar 90s</option>
     </select>
     <button id="btnLigero" class="activo" onclick="toggleLigero()">Solo <=480p</button>
+    <button id="btnGuia" onclick="toggleGuia()">Con Guía</button>
     <button onclick="pantallaCompleta()">⛶</button>
   </div>
   <div id="lista"></div>
@@ -55,7 +56,7 @@ s.src = 'https://' + 'cdn.jsdelivr.net/npm/hls.js@latest';
 s.onload = iniciarApp;
 document.head.appendChild(s);
 
-let canales = [], epg = {}, hls = null, soloLigeros = true, monitorBuffer = null;
+let canales = [], epg = {}, epgKeys = [], hls = null, soloLigeros = true, soloGuia = false, monitorBuffer = null;
 const video = document.getElementById('video');
 const estado = document.getElementById('estado');
 const guiaActual = document.getElementById('guiaActual');
@@ -70,18 +71,28 @@ function iniciarApp() {
     fetch('epg.json').then(r => r.json()).catch(() => ({}))
   ]).then(([dataCanales, dataEpg]) => {
     canales = dataCanales;
-    epg = dataEpg;
+    epg = dataEpg; epgKeys = Object.keys(epg);
     estado.textContent = `Listo: ${canales.length} canales + Guía EPG en vivo`;
     buscar.disabled = false;
     filtrar();
   });
 }
 
+function toggleGuia() {
+  soloGuia = !soloGuia;
+  document.getElementById("btnGuia").classList.toggle("activo", soloGuia);
+  filtrar();
+}
+
 function buscarGuia(id, nombre) {
   const ahora = Math.floor(Date.now() / 1000);
   const k1 = (id || "").toLowerCase();
-  const k2 = (nombre || "").toLowerCase().replace(/\(.*?\)/g, "").trim();
-  const listaProg = epg[k1] || epg[k2];
+  const k2 = (nombre || "").toLowerCase().replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").trim();
+  let listaProg = epg[id] || epg[k1] || epg[k2];
+  if (!listaProg && k2.length >= 4) {
+    const match = epgKeys.find(k => k.toLowerCase().startsWith(k2 + ".") || k.toLowerCase() === k2);
+    if (match) listaProg = epg[match];
+  }
   if (!listaProg) return "";
   for (let i = 0; i < listaProg.length; i++) {
     if (ahora >= listaProg[i][0] && ahora <= listaProg[i][1]) {
@@ -110,6 +121,7 @@ function filtrar() {
     const g = c.g.toLowerCase();
     if (!(n.includes(q) || g.includes(q))) return false;
     if (soloLigeros && (n.includes('1080p') || n.includes('720p') || n.includes('576p') || n.includes('540p') || n.includes('4k'))) return false;
+    if (soloGuia && !buscarGuia(c.id, c.n)) return false;
     return true;
   });
   lista.innerHTML = res.slice(0, 45).map(c => {
