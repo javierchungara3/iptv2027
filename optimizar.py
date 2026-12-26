@@ -2,7 +2,7 @@ import urllib.request
 import json
 import re
 
-URL_LISTA = "https://github.io"
+URL_LISTA = "https://" + "iptv-org.github.io/iptv/index.m3u"
 req = urllib.request.Request(URL_LISTA, headers={'User-Agent': 'Mozilla/5.0'})
 texto = urllib.request.urlopen(req, timeout=45).read().decode('utf-8', errors='ignore')
 
