@@ -29,6 +29,10 @@
       <option value="20">Retrasar 20s</option>
       <option value="35" selected>Retrasar 35s</option>
       <option value="50">Retrasar 50s</option>
+      <option value="60">Retrasar 60s</option>
+      <option value="70">Retrasar 70s</option>
+      <option value="80">Retrasar 80s</option>
+      <option value="90">Retrasar 90s</option>
     </select>
     <button id="btnLigero" class="activo" onclick="toggleLigero()">Solo <=480p</button>
     <button onclick="pantallaCompleta()">⛶</button>
@@ -130,8 +134,8 @@ function reproducir(url, nombre) {
     hls = new Hls({
       startLevel: 0,
       autoLevelCapping: 0,
-      maxBufferLength: 180,
-      maxMaxBufferLength: 300,
+      maxBufferLength: 240,
+      maxMaxBufferLength: 360,
       maxBufferSize: 100 * 1000 * 1000,
       liveSyncDuration: objetivo + 10,
       liveMaxLatencyDuration: objetivo + 60,
