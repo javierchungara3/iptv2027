@@ -23,6 +23,10 @@
   <div class="barra">
     <input type="text" id="buscar" placeholder="Buscar canal..." disabled>
     <select id="metaBuffer" title="Retraso en vivo para acumular señal">
+      <option value="0">Retrasar 0.0s</option>
+      <option value="0.2">Retrasar 0.2s</option>
+      <option value="0.5">Retrasar 0.5s</option>
+      <option value="0.7">Retrasar 0.7s</option>
       <option value="2">Retrasar 2s</option>
       <option value="5">Retrasar 5s</option>
       <option value="12">Retrasar 12s</option>
@@ -125,7 +129,7 @@ function obtenerReservaReal() {
 
 function reproducir(url, nombre) {
   detenerTodo();
-  const objetivo = parseInt(metaBuffer.value, 10);
+  const objetivo = parseFloat(metaBuffer.value);
   let enReproduccion = false;
 
   estado.textContent = `⏳ Retrasando señal para llenar ${objetivo}s: ${nombre}`;
