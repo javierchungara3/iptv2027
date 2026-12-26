@@ -14,7 +14,7 @@ vistos = set()
 for categoria, query in CONSULTAS:
     try:
         q_enc = urllib.parse.quote(query)
-        url = f"https://archive.org{q_enc}&fl[]=identifier,title&rows=80&output=json"
+        url = f"https://archive.org/advancedsearch.php?q={q_enc}&fl[]=identifier,title&rows=80&output=json"
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
         data = json.loads(urllib.request.urlopen(req, timeout=45).read().decode('utf-8'))
         docs = data.get("response", {}).get("docs", [])
@@ -26,7 +26,7 @@ for categoria, query in CONSULTAS:
             if ident and ident not in vistos:
                 vistos.add(ident)
                 # Enlace directo de descarga/streaming MP4 ligero de Archive.org
-                video_url = f"https://archive.org{ident}/{ident}.mp4"
+                video_url = f"https://archive.org/download/{ident}/{ident}.mp4"
                 catalogo.append({
                     "n": str(titulo)[:70],
                     "g": categoria,
