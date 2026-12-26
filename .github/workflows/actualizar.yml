@@ -14,9 +14,10 @@ jobs:
         with:
           python-version: '3.11'
       - run: python optimizar.py
+      - run: python vod.py
       - run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git add canales.json epg.json
-          git commit -m "Actualizar canales y EPG" || exit 0
+          git add canales.json epg.json vod.json
+          git commit -m "Actualizar canales en vivo, EPG y catalogo VOD" || exit 0
           git push
