@@ -137,7 +137,7 @@ function reproducir(url, nombre) {
       maxBufferLength: 240,
       maxMaxBufferLength: 360,
       maxBufferSize: 100 * 1000 * 1000,
-      liveSyncDuration: objetivo + 10,
+      liveSyncDuration: Math.min(objetivo, 25),
       liveMaxLatencyDuration: objetivo + 60,
       backBufferLength: 30,
       fragLoadingTimeOut: 60000,
@@ -153,11 +153,15 @@ function reproducir(url, nombre) {
       if (data.levels.length > 1) hls.autoLevelCapping = 0;
     });
 
+    let ultimoSeg = 0, estancado = 0;
     monitorBuffer = setInterval(() => {
       const segs = obtenerReservaReal();
       if (!enReproduccion) {
+        if (segs > 3 && Math.abs(segs - ultimoSeg) < 0.2) estancado++;
+        else estancado = 0;
+        ultimoSeg = segs;
         estado.textContent = `⏳ Llenando reserva: ${segs.toFixed(1)}s / ${objetivo}s (${nombre})`;
-        if (segs >= objetivo) {
+        if (segs >= objetivo || estancado >= 6) {
           enReproduccion = true;
           video.play().catch(() => {});
         }
