@@ -82,11 +82,11 @@ for url in FUENTES_EPG:
             ti = prog.find("title")
             if ch and st and sp and ti is not None and ti.text:
                 if sp >= limite_inf and st <= limite_sup:
-                    epg_data.setdefault(ch, []).append([int(st.timestamp()), int(sp.timestamp()), ti.text.strip()[:55]])
+                    epg_data.setdefault(ch.lower(), []).append([int(st.timestamp()), int(sp.timestamp()), ti.text.strip()[:55]])
     except Exception as e:
         print(f"Saltando EPG: {e}")
 
-for ch in epg_data:
+for ch in list(epg_data.keys()):
     epg_data[ch].sort(key=lambda x: x[0])
 
 with open("epg.json", "w", encoding="utf-8") as f:

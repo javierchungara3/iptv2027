@@ -77,10 +77,12 @@ function iniciarApp() {
   });
 }
 
-function programaEnVivo(id) {
-  if (!id || !epg[id]) return "";
+function buscarGuia(id, nombre) {
   const ahora = Math.floor(Date.now() / 1000);
-  const listaProg = epg[id];
+  const k1 = (id || "").toLowerCase();
+  const k2 = (nombre || "").toLowerCase().replace(/\(.*?\)/g, "").trim();
+  const listaProg = epg[k1] || epg[k2];
+  if (!listaProg) return "";
   for (let i = 0; i < listaProg.length; i++) {
     if (ahora >= listaProg[i][0] && ahora <= listaProg[i][1]) {
       const sig = listaProg[i + 1] ? ` | Sig: ${listaProg[i + 1][2]}` : "";
@@ -111,7 +113,7 @@ function filtrar() {
     return true;
   });
   lista.innerHTML = res.slice(0, 45).map(c => {
-    const prog = programaEnVivo(c.id);
+    const prog = buscarGuia(c.id, c.n);
     return `<div class="item" onclick="reproducir('${c.u}', '${c.n.replace(/'/g, "")}', '${(c.id || "").replace(/'/g, "")}')">
       <div class="info"><span>${c.n}</span>${prog ? `<span class="epg">${prog}</span>` : ""}</div>
       <span class="tag">${c.g}</span>
@@ -146,7 +148,7 @@ function reproducir(url, nombre, id) {
   const objetivo = parseFloat(metaBuffer.value);
   let enReproduccion = false, ultimoSeg = 0, estancado = 0;
 
-  const prog = programaEnVivo(id);
+  const prog = buscarGuia(id, nombre);
   guiaActual.innerHTML = prog ? `📺 ${prog}` : "";
   estado.textContent = `⏳ Retrasando señal para llenar ${objetivo}s: ${nombre}`;
 
