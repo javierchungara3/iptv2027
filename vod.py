@@ -1,45 +1,40 @@
 import urllib.request
-import urllib.parse
 import json
+import re
 
-CONSULTAS = [
-    ("Películas en Español", 'mediatype:movies AND language:(Spanish OR spa) AND format:"MPEG4"'),
-    ("Dramas y Series", 'mediatype:movies AND (korean OR dorama OR "drama coreano" OR novela) AND format:"MPEG4"'),
-    ("Comedia y Clásicos TV", 'mediatype:movies AND (chavo OR chespirito OR cantinflas OR comedia) AND language:(Spanish OR spa) AND format:"MPEG4"')
+FUENTES_VOD = [
+    ("Películas y Series", "https://" + "https://githubusercontent.com"),
+    ("Películas y Series", "https://" + "https://githubusercontent.com"),
+    ("Películas y Series", "https://" + "https://githubusercontent.com"),
+    ("Películas y Series", "https://" + "https://githubusercontent.com"),
+    ("Películas y Series", "https://" + "https://githubusercontent.com")
 ]
+
+PALABRAS_CLAVE = ["cine", "pelicula", "película", "movie", "drama", "novela", "comedia", "chavo", "chespirito", "retro", "serie", "estelar", "accion", "acción", "terror", "korean", "asia"]
 
 catalogo = []
 vistos = set()
 
-for categoria, query in CONSULTAS:
+for _, url in FUENTES_VOD:
     try:
-        q_enc = urllib.parse.quote(query)
-        url = "https://archive.org" + f"/advancedsearch.php?q={q_enc}&fl[]=identifier,title&rows=60&output=json"
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        data = json.loads(urllib.request.urlopen(req, timeout=45).read().decode('utf-8'))
-        for d in data.get("response", {}).get("docs", []):
-            ident = d.get("identifier", "")
-            titulo = d.get("title", ident)
-            if isinstance(titulo, list): titulo = titulo[0]
-            if not ident or ident in vistos: continue
-            vistos.add(ident)
-            try:
-                meta_url = "https://archive.org" + f"/metadata/{ident}/files"
-                m_req = urllib.request.Request(meta_url, headers={'User-Agent': 'Mozilla/5.0'})
-                files = json.loads(urllib.request.urlopen(m_req, timeout=15).read().decode('utf-8')).get("result", [])
-                mp4s = [f for f in files if f.get("name", "").lower().endswith(".mp4")]
-                if mp4s:
-                    # Elige el MP4 mas liviano para senal baja H+
-                    mp4s.sort(key=lambda x: int(x.get("size", 999999999)))
-                    nombre_real = urllib.parse.quote(mp4s[0]["name"])
-                    video_url = "https://archive.org" + f"/download/{ident}/{nombre_real}"
-                    catalogo.append({"n": str(titulo)[:70], "g": categoria, "u": video_url, "tipo": "mp4"})
-            except Exception:
-                pass
+        texto = urllib.request.urlopen(req, timeout=45).read().decode('utf-8', errors='ignore')
+        nombre = ""
+        for linea in texto.splitlines():
+            linea = linea.strip()
+            if linea.startswith("#EXTINF:"):
+                nombre = linea.split(",")[-1].strip()
+            elif linea.startswith("http"):
+                nl = nombre.lower()
+                if nombre and linea not in vistos and any(p in nl for p in PALABRAS_CLAVE):
+                    vistos.add(linea)
+                    cat = "Comedia y Clásicos" if any(x in nl for x in ["comedia", "chavo", "retro", "humor"]) else ("Dramas y Novelas" if any(x in nl for x in ["drama", "novela", "korean", "asia"]) else "Películas en Español")
+                    catalogo.append({"n": nombre, "g": cat, "u": linea, "tipo": "hls"})
+                nombre = ""
     except Exception as e:
-        print(f"Error en {categoria}: {e}")
+        print(f"Saltando: {e}")
 
 with open("vod.json", "w", encoding="utf-8") as f:
     json.dump(catalogo, f, separators=(',', ':'), ensure_ascii=False)
 
-print(f"Videos verificados listos: {len(catalogo)}")
+print(f"Total canales/listas de Cine, Dramas y Comedia en espanol: {len(catalogo)}")

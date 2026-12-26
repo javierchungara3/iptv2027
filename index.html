@@ -75,9 +75,9 @@ const buscar = document.getElementById('buscar');
 
 function iniciarApp() {
   Promise.all([
-    fetch('canales.json').then(r => r.json()),
-    fetch('epg.json').then(r => r.json()).catch(() => ({})),
-    fetch('vod.json').then(r => r.json()).catch(() => ([]))
+    fetch('canales.json?v='+Date.now()).then(r => r.json()),
+    fetch('epg.json?v='+Date.now()).then(r => r.json()).catch(() => ({})),
+    fetch('vod.json?v='+Date.now()).then(r => r.json()).catch(() => ([]))
   ]).then(([dataCanales, dataEpg, dataVod]) => {
     canales = dataCanales;
     epg = dataEpg;
