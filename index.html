@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>IPTV 2027 - Modo Ultra Lento</title>
-<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<title>IPTV 2027 - Modo H+ Estabilizado</title>
+<script id="hls-lib"></script>
 <style>
   body { font-family: sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 10px; }
-  video { width: 100%; max-height: 42vh; background: #000; border-radius: 8px; }
+  video { width: 100%; max-height: 40vh; background: #000; border-radius: 8px; }
   #estado { font-size: 13px; color: #38bdf8; margin: 6px 0; font-weight: bold; }
   .barra { display: flex; gap: 6px; margin-bottom: 8px; }
   input { flex: 1; padding: 11px; border-radius: 6px; border: none; font-size: 15px; }
@@ -22,29 +22,37 @@
   <video id="video" controls playsinline></video>
   <div id="estado">Cargando índice ligero...</div>
   <div class="barra">
-    <input type="text" id="buscar" placeholder="Buscar canal (ej. Bolivia, Noticias)..." disabled>
-    <button id="btnLigero" onclick="toggleLigero()">Solo Ligeros</button>
+    <input type="text" id="buscar" placeholder="Buscar canal..." disabled>
+    <button id="btnLigero" class="activo" onclick="toggleLigero()">Solo <=480p</button>
   </div>
   <div id="lista"></div>
 
 <script>
+const s = document.createElement('script');
+s.src = 'https://' + 'cdn.jsdelivr.net/npm/hls.js@latest';
+s.onload = iniciarApp;
+document.head.appendChild(s);
+
 let canales = [];
 let hls = null;
-let soloLigeros = false;
+let soloLigeros = true;
+let monitorBuffer = null;
 const video = document.getElementById('video');
 const estado = document.getElementById('estado');
 const lista = document.getElementById('lista');
 const buscar = document.getElementById('buscar');
 const btnLigero = document.getElementById('btnLigero');
 
-fetch('canales.json')
-  .then(r => r.json())
-  .then(data => {
-    canales = data;
-    estado.textContent = `Listo: ${canales.length} canales`;
-    buscar.disabled = false;
-    filtrar();
-  });
+function iniciarApp() {
+  fetch('canales.json')
+    .then(r => r.json())
+    .then(data => {
+      canales = data;
+      estado.textContent = `Listo: ${canales.length} canales (Modo H+ activado)`;
+      buscar.disabled = false;
+      filtrar();
+    });
+}
 
 function toggleLigero() {
   soloLigeros = !soloLigeros;
@@ -57,9 +65,8 @@ function filtrar() {
   const res = canales.filter(c => {
     const n = c.n.toLowerCase();
     const g = c.g.toLowerCase();
-    const coincide = n.includes(q) || g.includes(q);
-    if (!coincide) return false;
-    if (soloLigeros && (n.includes('1080p') || n.includes('4k'))) return false;
+    if (!(n.includes(q) || g.includes(q))) return false;
+    if (soloLigeros && (n.includes('1080p') || n.includes('720p') || n.includes('576p') || n.includes('540p') || n.includes('4k'))) return false;
     return true;
   });
   lista.innerHTML = res.slice(0, 50).map(c => 
@@ -71,44 +78,65 @@ function filtrar() {
 
 buscar.addEventListener('input', filtrar);
 
+function obtenerReserva() {
+  if (video.buffered.length > 0) {
+    return Math.max(0, video.buffered.end(video.buffered.length - 1) - video.currentTime);
+  }
+  return 0;
+}
+
 function reproducir(url, nombre) {
-  estado.textContent = `⏳ Llenando reserva (espera 6 seg): ${nombre}...`;
-  if (hls) { hls.destroy(); }
+  if (monitorBuffer) clearInterval(monitorBuffer);
+  if (hls) hls.destroy();
   video.pause();
+  let enReproduccion = false;
+
+  estado.textContent = `⏳ Llenando tanque H+ (0.0s / 18.0s): ${nombre}`;
 
   if (Hls.isSupported()) {
     hls = new Hls({
       startLevel: 0,
       autoLevelCapping: 0,
-      maxBufferLength: 45,
-      maxMaxBufferLength: 90,
-      liveSyncDurationCount: 5,
-      liveMaxLatencyDurationCount: 12,
-      fragLoadingTimeOut: 40000,
-      fragLoadingMaxRetry: 15,
-      manifestLoadingTimeOut: 25000,
-      abrBandWidthFactor: 0.3,
-      abrBandWidthUpFactor: 0.2
+      maxBufferLength: 120,          // Intenta guardar hasta 2 minutos adelantados
+      maxMaxBufferLength: 180,       // Tope de 3 minutos en picos de 1800
+      maxBufferSize: 60 * 1000 * 1000,
+      liveSyncDurationCount: 8,
+      liveMaxLatencyDurationCount: 25,
+      fragLoadingTimeOut: 60000,     // Espera hasta 60s si H+ cae a 95
+      fragLoadingMaxRetry: 30,       // Reintenta 30 veces sin rendirse
+      manifestLoadingTimeOut: 30000,
+      abrBandWidthFactor: 0.2,
+      abrBandWidthUpFactor: 0.01     // Prohíbe subir a HD en los picos de 1800
     });
     hls.loadSource(url);
     hls.attachMedia(video);
 
     hls.on(Hls.Events.MANIFEST_PARSED, (e, data) => {
       if (data.levels.length > 1) hls.autoLevelCapping = 0;
-      setTimeout(() => {
-        video.play().catch(() => {});
-        estado.textContent = `▶ En vivo (Buffer ampliado): ${nombre}`;
-      }, 6000);
     });
 
-    hls.on(Hls.Events.ERROR, (e, data) => {
-      if (data.fatal) {
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          estado.textContent = `🔄 Señal débil, reconectando: ${nombre}...`;
-          hls.startLoad();
-        } else {
-          estado.textContent = `❌ Canal demasiado pesado para esta señal: ${nombre}`;
+    monitorBuffer = setInterval(() => {
+      const segs = obtenerReserva();
+      if (!enReproduccion) {
+        estado.textContent = `⏳ Llenando tanque H+: ${segs.toFixed(1)}s / 18.0s (${nombre})`;
+        if (segs >= 18) {
+          enReproduccion = true;
+          video.play().catch(() => {});
         }
+      } else {
+        if (segs < 1.2 && !video.paused) {
+          video.pause();
+          enReproduccion = false;
+          estado.textContent = `⚠ Señal cayó a mínimo, recargando tanque: ${nombre}`;
+        } else {
+          estado.textContent = `▶ Fluido | Tanque: ${segs.toFixed(1)}s | ${nombre}`;
+        }
+      }
+    }, 700);
+
+    hls.on(Hls.Events.ERROR, (e, data) => {
+      if (data.fatal && data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        hls.startLoad();
       }
     });
   } else {
