@@ -1,0 +1,15 @@
+{
+  "name": "IPTV 2027",
+  "short_name": "IPTV 2027",
+  "start_url": "/iptv2027/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "https://flaticon.com",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
