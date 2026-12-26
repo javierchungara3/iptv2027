@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>IPTV 2027 - Video Fluido H+</title>
+<title>IPTV 2027 - Señal Retrasada Fluida</title>
 <style>
   body { font-family: sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 10px; }
   video { width: 100%; max-height: 42vh; background: #000; border-radius: 8px; }
   #estado { font-size: 13px; color: #38bdf8; margin: 6px 0; font-weight: bold; }
   .barra { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
-  input { flex: 1; min-width: 140px; padding: 10px; border-radius: 6px; border: none; font-size: 15px; }
+  input { flex: 1; min-width: 120px; padding: 10px; border-radius: 6px; border: none; font-size: 15px; }
   button, select { padding: 10px; border: none; border-radius: 6px; background: #1e293b; color: #38bdf8; font-weight: bold; cursor: pointer; }
   button.activo { background: #0284c7; color: #fff; }
   .item { padding: 10px; border-bottom: 1px solid #1e293b; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
@@ -19,13 +19,13 @@
 </head>
 <body>
   <video id="video" controls playsinline preload="none"></video>
-  <div id="estado">Cargando canales con video...</div>
+  <div id="estado">Cargando canales...</div>
   <div class="barra">
     <input type="text" id="buscar" placeholder="Buscar canal..." disabled>
-    <select id="metaBuffer">
-      <option value="12">Reserva 12s</option>
-      <option value="20" selected>Reserva 20s</option>
-      <option value="35">Reserva 35s</option>
+    <select id="metaBuffer" title="Retraso en vivo para acumular señal">
+      <option value="20">Retrasar 20s</option>
+      <option value="35" selected>Retrasar 35s</option>
+      <option value="50">Retrasar 50s</option>
     </select>
     <button id="btnLigero" class="activo" onclick="toggleLigero()">Solo <=480p</button>
     <button onclick="pantallaCompleta()">⛶</button>
@@ -54,7 +54,7 @@ function iniciarApp() {
     .then(r => r.json())
     .then(data => {
       canales = data;
-      estado.textContent = `Listo: ${canales.length} canales (100% señal al canal activo)`;
+      estado.textContent = `Listo: ${canales.length} canales (Modo señal retrasada)`;
       buscar.disabled = false;
       filtrar();
     });
@@ -102,9 +102,16 @@ function detenerTodo() {
   video.load();
 }
 
-function obtenerReserva() {
+function obtenerReservaReal() {
+  const t = video.currentTime;
+  for (let i = 0; i < video.buffered.length; i++) {
+    if (t >= video.buffered.start(i) - 0.5 && t <= video.buffered.end(i)) {
+      return Math.max(0, video.buffered.end(i) - t);
+    }
+  }
   if (video.buffered.length > 0) {
-    return Math.max(0, video.buffered.end(video.buffered.length - 1) - video.currentTime);
+    const last = video.buffered.length - 1;
+    return Math.max(0, video.buffered.end(last) - video.buffered.start(last));
   }
   return 0;
 }
@@ -114,19 +121,20 @@ function reproducir(url, nombre) {
   const objetivo = parseInt(metaBuffer.value, 10);
   let enReproduccion = false;
 
-  estado.textContent = `📡 100% señal aquí -> Llenando ${objetivo}s: ${nombre}`;
+  estado.textContent = `⏳ Retrasando señal para llenar ${objetivo}s: ${nombre}`;
 
   if (Hls.isSupported()) {
     hls = new Hls({
       startLevel: 0,
       autoLevelCapping: 0,
-      maxBufferLength: 150,
-      maxMaxBufferLength: 240,
-      maxBufferSize: 80 * 1000 * 1000,
-      liveSyncDurationCount: 10,
-      liveMaxLatencyDurationCount: 30,
+      maxBufferLength: 180,
+      maxMaxBufferLength: 300,
+      maxBufferSize: 100 * 1000 * 1000,
+      liveSyncDuration: objetivo + 10,
+      liveMaxLatencyDuration: objetivo + 60,
+      backBufferLength: 30,
       fragLoadingTimeOut: 60000,
-      fragLoadingMaxRetry: 40,
+      fragLoadingMaxRetry: 50,
       manifestLoadingTimeOut: 30000,
       abrBandWidthFactor: 0.15,
       abrBandWidthUpFactor: 0.01
@@ -139,20 +147,20 @@ function reproducir(url, nombre) {
     });
 
     monitorBuffer = setInterval(() => {
-      const segs = obtenerReserva();
+      const segs = obtenerReservaReal();
       if (!enReproduccion) {
-        estado.textContent = `⏳ Llenando video: ${segs.toFixed(1)}s / ${objetivo}s (${nombre})`;
+        estado.textContent = `⏳ Llenando reserva: ${segs.toFixed(1)}s / ${objetivo}s (${nombre})`;
         if (segs >= objetivo) {
           enReproduccion = true;
           video.play().catch(() => {});
         }
       } else {
-        if (segs < 1.0 && !video.paused) {
+        if (segs < 0.8 && !video.paused) {
           video.pause();
           enReproduccion = false;
-          estado.textContent = `⚠ Señal en 80-90, recargando ${objetivo}s: ${nombre}`;
+          estado.textContent = `⚠ Señal en mínimo, volviendo a llenar ${objetivo}s: ${nombre}`;
         } else {
-          estado.textContent = `▶ Video en vivo | Reserva: ${segs.toFixed(1)}s | ${nombre}`;
+          estado.textContent = `▶ Fluido (Retrasado) | Reserva: ${segs.toFixed(1)}s | ${nombre}`;
         }
       }
     }, 700);
