@@ -50,7 +50,7 @@ class MainActivity : AppCompatActivity() {
 
         btnLigero.setOnClickListener {
             soloLigeros = !soloLigeros
-            btnLigero.text = if (soloLigeros) "<=480p (ON)" else "Todos"
+            btnLigero.text = if (soloLigeros) "Ligeros (ON)" else "Todos"
             aplicarFiltro()
         }
 

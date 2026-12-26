@@ -45,7 +45,7 @@
             android:id="@+id/btnLigero"
             android:layout_width="wrap_content"
             android:layout_height="44dp"
-            android:text="<=480p (ON)"
+            android:text="Ligeros (ON)"
             android:layout_marginStart="6dp" />
     </LinearLayout>
 
